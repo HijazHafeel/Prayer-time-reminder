@@ -614,6 +614,18 @@ function Set-SelectedPrayer([int]$index) {
   }
   Update-NextLabel
 }
+function Test-Reminder {
+  if ($script:cfg.sound) { [System.Media.SystemSounds]::Asterisk.Play() }
+  $icon.ShowBalloonTip(6000, 'Prayer reminder test', 'This is a test notification.', 'Info')
+}
+function Update-SoundButton {
+  if (-not $script:soundButton) { return }
+  $script:soundButton.Text = if ($script:cfg.sound) { [string][char]0xE995 } else { [string][char]0xE992 }
+  $script:soundButton.AccessibleName = if ($script:cfg.sound) { 'Sound on; click to mute' } else { 'Sound off; click to enable' }
+  if ($script:tips) {
+    $script:tips.SetToolTip($script:soundButton, $script:soundButton.AccessibleName)
+  }
+}
 function Fill-FutureWindow {
   if (-not $script:futureForm -or $script:futureForm.IsDisposed) { return }
   $script:futureList.Items.Clear()
@@ -863,28 +875,38 @@ function Show-Window {
   foreach ($label in 'At prayer time', '5 min before', '10 min before', '15 min before') { [void]$script:leadSelect.Items.Add($label) }
   $script:leadSelect.SelectedIndex = switch ([int]$script:cfg.lead) { 0 { 0 } 5 { 1 } 10 { 2 } 15 { 3 } default { 2 } }
 
-  $script:soundCheck = New-Object System.Windows.Forms.CheckBox -Property @{
-    Text = 'Sound'; Location = '300,650'; Size = '75,26'; Checked = [bool]$script:cfg.sound
-    ForeColor = $ink; BackColor = $dark; Font = New-Object System.Drawing.Font('Segoe UI', 9)
+  $script:soundButton = New-Object System.Windows.Forms.Button -Property @{
+    Text = ''; Location = '300,646'; Size = '42,34'; FlatStyle = 'Flat'
+    BackColor = $surface; ForeColor = $ink; Font = New-Object System.Drawing.Font('Segoe MDL2 Assets', 15)
+    Cursor = [System.Windows.Forms.Cursors]::Hand
+  }
+  $testButton = New-Object System.Windows.Forms.Button -Property @{
+    Text = 'Test'; Location = '350,646'; Size = '72,34'; FlatStyle = 'Flat'
+    BackColor = $surface; ForeColor = $ink; Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    Cursor = [System.Windows.Forms.Cursors]::Hand
   }
   $futureButton = New-Object System.Windows.Forms.Button -Property @{
-    Text = 'Planner  ›'; Location = '406,646'; Size = '132,34'; FlatStyle = 'Flat'
+    Text = 'Planner  ›'; Location = '430,646'; Size = '108,34'; FlatStyle = 'Flat'
     BackColor = $teal; ForeColor = $ink; Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
     Cursor = [System.Windows.Forms.Cursors]::Hand
   }
   $futureButton.FlatAppearance.BorderSize = 0
-  $script:form.Controls.AddRange(@($asrLabel, $script:asrSelect, $leadLabel, $script:leadSelect, $script:soundCheck, $futureButton))
+  $testButton.FlatAppearance.BorderSize = 0
+  $script:soundButton.FlatAppearance.BorderSize = 0
+  $script:form.Controls.AddRange(@($asrLabel, $script:asrSelect, $leadLabel, $script:leadSelect, $script:soundButton, $testButton, $futureButton))
   $script:tips = New-Object System.Windows.Forms.ToolTip
   $script:tips.SetToolTip($script:prevButton, 'Previous day (Left Arrow)')
   $script:tips.SetToolTip($script:nextButton, 'Next day (Right Arrow)')
   $script:tips.SetToolTip($script:todayButton, 'Return to today (Home)')
   $script:tips.SetToolTip($futureButton, 'Browse and open a future date')
   $script:tips.SetToolTip($script:progressTrack, 'Progress through the current prayer interval')
+  Update-SoundButton
 
   $script:prevButton.add_Click({ $script:viewDate = $script:viewDate.AddDays(-1); $script:selectedPrayer = -1; Fill-Window })
   $script:nextButton.add_Click({ $script:viewDate = $script:viewDate.AddDays(1); $script:selectedPrayer = -1; Fill-Window })
   $script:todayButton.add_Click({ $script:viewDate = (Now-LK).Date; $script:selectedPrayer = -1; Fill-Window })
   $futureButton.add_Click({ Show-FutureWindow })
+  $testButton.add_Click({ Test-Reminder })
   $script:asrSelect.add_SelectedIndexChanged({
     if ($script:asrSelect.SelectedIndex -ge 0) {
       $script:cfg.hanafi = ($script:asrSelect.SelectedIndex -eq 1)
@@ -904,9 +926,10 @@ function Show-Window {
       Update-NextLabel
     }
   })
-  $script:soundCheck.add_CheckedChanged({
-    $script:cfg.sound = $script:soundCheck.Checked
+  $script:soundButton.add_Click({
+    $script:cfg.sound = -not $script:cfg.sound
     Save-Cfg
+    Update-SoundButton
     if ($script:soundMenu) { $script:soundMenu.Checked = $script:cfg.sound }
   })
   $script:form.add_KeyDown({
@@ -941,6 +964,7 @@ function Add-Item($text, $action, $checked) {
 }
 [void](Add-Item 'Open prayer times' { Show-Window })
 [void](Add-Item 'Future prayer times' { Show-FutureWindow })
+[void](Add-Item 'Test notification and sound' { Test-Reminder })
 $script:hanafiMenu = Add-Item 'Hanafi Asr' {
   $this.Checked = -not $this.Checked
   $script:cfg.hanafi = $this.Checked
@@ -970,7 +994,7 @@ $script:soundMenu = Add-Item 'Sound' {
   $this.Checked = -not $this.Checked
   $script:cfg.sound = $this.Checked
   Save-Cfg
-  if ($script:form -and -not $script:form.IsDisposed) { $script:soundCheck.Checked = $this.Checked }
+  if ($script:form -and -not $script:form.IsDisposed) { $script:cfg.sound = $this.Checked; Update-SoundButton }
 } $script:cfg.sound
 [void](Add-Item 'Start with Windows' { $this.Checked = -not $this.Checked; $script:cfg.startup = $this.Checked; Save-Cfg; Set-Startup } $script:cfg.startup)
 [void](Add-Item 'Update times now' {
