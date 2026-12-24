@@ -1,0 +1,15 @@
+# Local editor and operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# Build/package output
+dist/
+build/
+*.zip
+
+# Keep the old standalone HTML prototype out of the app repository.
+Colombo prayer reminder.html
+
